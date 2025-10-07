@@ -1,0 +1,55 @@
+---
+http_interactions:
+- request:
+    method: get
+    uri: http://127.0.0.1:9050/search?q=privacy%20tools
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      User-Agent:
+      - Darkk/1.0
+  response:
+    status:
+      code: 408
+      message: Request Timeout
+    headers:
+      Content-Type:
+      - text/plain
+    body:
+      encoding: UTF-8
+      string: 'Connection timeout'
+    adapter_metadata:
+      effective_url: http://127.0.0.1:9050/search?q=privacy%20tools
+- request:
+    method: get
+    uri: https://duckduckgo.com/html/?q=privacy%20tools
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      User-Agent:
+      - Darkk/1.0
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - text/html; charset=UTF-8
+    body:
+      encoding: UTF-8
+      string: |
+        <html>
+        <head><title>privacy tools at DuckDuckGo</title></head>
+        <body>
+          <div class="result">
+            <h3 class="result__title">Privacy Tools - Secure Communication</h3>
+            <a href="http://privacytools.onion">http://privacytools.onion</a>
+            <div class="result__snippet">Comprehensive guide to privacy tools and secure communication methods.</div>
+          </div>
+        </body>
+        </html>
+    adapter_metadata:
+      effective_url: https://duckduckgo.com/html/?q=privacy%20tools
+recorded_at: Thu, 24 Sep 2025 00:00:00 GMT

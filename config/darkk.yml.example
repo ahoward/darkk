@@ -1,0 +1,19 @@
+tor:
+  host: 127.0.0.1
+  port: 9050
+  timeout: 30
+
+scraping:
+  concurrent_connections: 5
+  retry_attempts: 3
+  delay_between_requests: 2
+  timeout: 30
+
+storage:
+  database_path: ~/.darkk/darkk.db
+  content_path: ~/.darkk/content
+  compress_content: true
+
+logging:
+  level: info
+  file: ~/.darkk/darkk.log

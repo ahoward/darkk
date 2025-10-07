@@ -1,0 +1,350 @@
+openapi: 3.0.3
+info:
+  title: Darkk Content Storage CLI Contract
+  description: CLI interface for multi-format content storage and retrieval
+  version: 002.0.1
+
+paths:
+  /cli/content-storage/store:
+    post:
+      summary: Store content from URL with all supported formats
+      description: Downloads and stores content of any type with metadata
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+          description: URL to scrape and store
+        - name: storage-backend
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [s3, filesystem, auto]
+            default: auto
+          description: Storage backend to use
+        - name: force-type
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Override content type detection
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, human]
+            default: human
+          description: Output format
+      responses:
+        '200':
+          description: Content stored successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    $ref: '#/components/schemas/StoredContent'
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Storage or processing error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cli/content-storage/retrieve:
+    get:
+      summary: Retrieve stored content by ID or URL
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Content ID
+        - name: url
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uri
+          description: Original URL
+        - name: include-content
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Include actual content data in response
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, human]
+            default: human
+      responses:
+        '200':
+          description: Content retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    $ref: '#/components/schemas/RetrievedContent'
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        '404':
+          description: Content not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cli/content-storage/list:
+    get:
+      summary: List stored content with filtering
+      parameters:
+        - name: content-type
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter by MIME type pattern
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Only content scraped after this time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, human, csv]
+            default: human
+      responses:
+        '200':
+          description: Content list retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContentSummary'
+                  errors:
+                    type: array
+                    items:
+                      type: string
+
+  /cli/content-storage/verify:
+    post:
+      summary: Verify content integrity
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: all
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Verify all stored content
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, human]
+            default: human
+      responses:
+        '200':
+          description: Verification completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success, warning, error]
+                  data:
+                    $ref: '#/components/schemas/VerificationResult'
+                  errors:
+                    type: array
+                    items:
+                      type: string
+
+components:
+  schemas:
+    StoredContent:
+      type: object
+      required:
+        - id
+        - url
+        - content_type
+        - file_size
+        - checksum
+        - scraped_at
+      properties:
+        id:
+          type: integer
+          description: Unique content identifier
+        url:
+          type: string
+          format: uri
+          description: Original source URL
+        content_type:
+          type: string
+          description: MIME type
+        file_size:
+          type: integer
+          description: Content size in bytes
+        checksum:
+          type: string
+          description: SHA-256 hash
+        storage_key:
+          type: string
+          description: Blob storage reference (if applicable)
+        scraped_at:
+          type: string
+          format: date-time
+          description: When content was scraped
+        relationships:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentRelationship'
+
+    RetrievedContent:
+      allOf:
+        - $ref: '#/components/schemas/StoredContent'
+        - type: object
+          properties:
+            content_data:
+              type: string
+              description: Actual content (if include-content=true)
+            original_headers:
+              type: object
+              description: HTTP headers from original response
+
+    ContentSummary:
+      type: object
+      required:
+        - id
+        - url
+        - content_type
+        - file_size
+        - scraped_at
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+          format: uri
+        content_type:
+          type: string
+        file_size:
+          type: integer
+        scraped_at:
+          type: string
+          format: date-time
+
+    ContentRelationship:
+      type: object
+      required:
+        - child_content_id
+        - relationship_type
+      properties:
+        child_content_id:
+          type: integer
+          description: ID of related content
+        relationship_type:
+          type: string
+          enum: [image, stylesheet, script, video, audio, document]
+        reference_context:
+          type: string
+          description: Where this relationship was found
+
+    VerificationResult:
+      type: object
+      required:
+        - total_checked
+        - valid_count
+        - invalid_count
+      properties:
+        total_checked:
+          type: integer
+        valid_count:
+          type: integer
+        invalid_count:
+          type: integer
+        invalid_items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              url:
+                type: string
+              error:
+                type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - status
+        - errors
+      properties:
+        status:
+          type: string
+          enum: [error]
+        data:
+          type: object
+          nullable: true
+        errors:
+          type: array
+          items:
+            type: string

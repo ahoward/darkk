@@ -1,0 +1,65 @@
+---
+http_interactions:
+- request:
+    method: get
+    uri: http://127.0.0.1:9050/search?q=privacy%20tools&provider=ahmia
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      User-Agent:
+      - Darkk/1.0
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - application/json
+    body:
+      encoding: UTF-8
+      string: |
+        {
+          "results": [
+            {
+              "title": "Privacy Tools - Ahmia Result",
+              "url": "http://ahmia-privacy.onion",
+              "description": "Comprehensive privacy tools directory from Ahmia search engine."
+            }
+          ],
+          "total": 1
+        }
+    adapter_metadata:
+      effective_url: http://127.0.0.1:9050/search?q=privacy%20tools&provider=ahmia
+- request:
+    method: get
+    uri: https://duckduckgo.com/html/?q=privacy%20tools&provider=duckduckgo
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      User-Agent:
+      - Darkk/1.0
+  response:
+    status:
+      code: 200
+      message: OK
+    headers:
+      Content-Type:
+      - text/html; charset=UTF-8
+    body:
+      encoding: UTF-8
+      string: |
+        <html>
+        <head><title>privacy tools at DuckDuckGo</title></head>
+        <body>
+          <div class="result">
+            <h3 class="result__title">Privacy Tools - DDG Result</h3>
+            <a href="http://ddg-privacy.onion">http://ddg-privacy.onion</a>
+            <div class="result__snippet">Privacy tools and secure communication guide from DuckDuckGo.</div>
+          </div>
+        </body>
+        </html>
+    adapter_metadata:
+      effective_url: https://duckduckgo.com/html/?q=privacy%20tools&provider=duckduckgo
+recorded_at: Thu, 24 Sep 2025 00:00:00 GMT

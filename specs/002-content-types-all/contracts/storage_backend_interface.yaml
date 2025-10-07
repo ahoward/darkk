@@ -1,0 +1,252 @@
+openapi: 3.0.3
+info:
+  title: Storage Backend Interface Contract
+  description: Pluggable storage backend interface for content storage
+  version: 002.0.1
+
+paths:
+  /storage/store:
+    post:
+      summary: Store content in backend
+      description: Store binary content with generated key
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  format: binary
+                metadata:
+                  type: object
+                  properties:
+                    content_type:
+                      type: string
+                    original_filename:
+                      type: string
+                    checksum:
+                      type: string
+      responses:
+        '200':
+          description: Content stored successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    properties:
+                      storage_key:
+                        type: string
+                        description: Unique identifier for stored content
+                      checksum:
+                        type: string
+                        description: Verified SHA-256 hash
+                      size:
+                        type: integer
+                        description: Actual bytes stored
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: Invalid content or metadata
+        '507':
+          description: Insufficient storage space
+        '500':
+          description: Storage backend error
+
+  /storage/retrieve/{storage_key}:
+    get:
+      summary: Retrieve content from backend
+      parameters:
+        - name: storage_key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Storage key from store operation
+        - name: verify_checksum
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+          description: Verify content integrity
+      responses:
+        '200':
+          description: Content retrieved successfully
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          headers:
+            X-Content-Checksum:
+              schema:
+                type: string
+              description: SHA-256 hash of returned content
+            X-Content-Size:
+              schema:
+                type: integer
+              description: Content size in bytes
+        '404':
+          description: Content not found
+        '410':
+          description: Content no longer available
+        '500':
+          description: Storage backend error
+
+  /storage/exists/{storage_key}:
+    head:
+      summary: Check if content exists
+      parameters:
+        - name: storage_key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Content exists
+          headers:
+            X-Content-Size:
+              schema:
+                type: integer
+            X-Content-Checksum:
+              schema:
+                type: string
+        '404':
+          description: Content not found
+
+  /storage/delete/{storage_key}:
+    delete:
+      summary: Delete content from backend
+      parameters:
+        - name: storage_key
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: force
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Force deletion even if content is referenced
+      responses:
+        '200':
+          description: Content deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    properties:
+                      storage_key:
+                        type: string
+                      deleted_at:
+                        type: string
+                        format: date-time
+        '404':
+          description: Content not found
+        '409':
+          description: Content still referenced, use force=true
+        '500':
+          description: Storage backend error
+
+  /storage/backends:
+    get:
+      summary: List available storage backends
+      responses:
+        '200':
+          description: Available backends
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorageBackend'
+
+components:
+  schemas:
+    StorageBackend:
+      type: object
+      required:
+        - name
+        - is_active
+        - capabilities
+      properties:
+        name:
+          type: string
+          enum: [s3, filesystem, gcs, azure]
+          description: Backend type identifier
+        is_active:
+          type: boolean
+          description: Whether backend is currently available
+        is_default:
+          type: boolean
+          description: Whether this is the default backend
+        capabilities:
+          type: object
+          properties:
+            max_file_size:
+              type: integer
+              description: Maximum file size in bytes
+            supports_streaming:
+              type: boolean
+              description: Whether backend supports streaming uploads
+            supports_encryption:
+              type: boolean
+              description: Whether backend supports server-side encryption
+        config:
+          type: object
+          description: Backend-specific configuration (sensitive fields masked)
+          additionalProperties: true
+
+    StorageError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum: [
+            STORAGE_UNAVAILABLE,
+            INSUFFICIENT_SPACE,
+            CHECKSUM_MISMATCH,
+            ACCESS_DENIED,
+            CONTENT_NOT_FOUND,
+            INVALID_KEY,
+            BACKEND_ERROR
+          ]
+        message:
+          type: string
+          description: Human-readable error description
+        details:
+          type: object
+          description: Additional error context
+          additionalProperties: true

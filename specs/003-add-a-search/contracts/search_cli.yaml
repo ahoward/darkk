@@ -1,0 +1,295 @@
+openapi: 3.0.3
+info:
+  title: Darkk Search CLI Contract
+  description: CLI interface for onion URL search functionality
+  version: 003.0.1
+
+paths:
+  /cli/search:
+    post:
+      summary: Search for onion URLs using query string
+      description: Execute search query and return filtered onion URLs
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          description: Search terms to query for
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Maximum number of results to return
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ahmia, duckduckgo, auto]
+            default: auto
+          description: Search provider to use
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [text, json, csv]
+            default: text
+          description: Output format
+        - name: timeout
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 120
+            default: 30
+          description: Request timeout in seconds
+      responses:
+        '200':
+          description: Search completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    $ref: '#/components/schemas/SearchResultSet'
+                  errors:
+                    type: array
+                    items:
+                      type: string
+            text/plain:
+              schema:
+                type: string
+                description: Newline-separated list of onion URLs
+            text/csv:
+              schema:
+                type: string
+                description: CSV formatted results with headers
+        '400':
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Search provider error or system failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Search timeout exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    SearchResultSet:
+      type: object
+      required:
+        - query
+        - results
+        - total_found
+        - provider_used
+        - search_time
+      properties:
+        query:
+          $ref: '#/components/schemas/SearchQuery'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+        total_found:
+          type: integer
+          minimum: 0
+          description: Total results found before limiting
+        provider_used:
+          type: string
+          enum: [ahmia, duckduckgo]
+          description: Which provider was actually used
+        search_time:
+          type: number
+          minimum: 0
+          description: Time taken for search in seconds
+        errors:
+          type: array
+          items:
+            type: string
+          description: Any errors encountered during search
+
+    SearchQuery:
+      type: object
+      required:
+        - query
+        - limit
+        - provider
+        - format
+        - timeout
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Search terms
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Maximum results to return
+        provider:
+          type: string
+          enum: [ahmia, duckduckgo, auto]
+          description: Search provider preference
+        format:
+          type: string
+          enum: [text, json, csv]
+          description: Output format
+        timeout:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Request timeout in seconds
+
+    SearchResult:
+      type: object
+      required:
+        - url
+        - provider
+        - rank
+      properties:
+        url:
+          type: string
+          pattern: '^https?://[a-z2-7]{16,56}\.onion'
+          description: The onion URL found
+        title:
+          type: string
+          description: Page title if available
+        description:
+          type: string
+          description: Page description or snippet if available
+        provider:
+          type: string
+          enum: [ahmia, duckduckgo]
+          description: Which provider returned this result
+        rank:
+          type: integer
+          minimum: 1
+          description: Position in search results
+
+    ErrorResponse:
+      type: object
+      required:
+        - status
+        - errors
+      properties:
+        status:
+          type: string
+          enum: [error]
+        data:
+          type: object
+          nullable: true
+        errors:
+          type: array
+          items:
+            type: string
+          minItems: 1
+
+  examples:
+    successful_search_json:
+      summary: Successful search with results in JSON format
+      value:
+        status: success
+        data:
+          query:
+            query: "bitcoin wallet"
+            limit: 20
+            provider: auto
+            format: json
+            timeout: 30
+          results:
+            - url: "http://example1234567890.onion"
+              title: "Bitcoin Wallet Service"
+              description: "Secure bitcoin wallet for dark web users"
+              provider: "ahmia"
+              rank: 1
+            - url: "http://another1234567890.onion"
+              title: "Crypto Exchange"
+              description: "Anonymous cryptocurrency exchange"
+              provider: "ahmia"
+              rank: 2
+          total_found: 15
+          provider_used: "ahmia"
+          search_time: 2.3
+          errors: []
+
+    successful_search_text:
+      summary: Successful search with results in text format
+      value: |
+        http://example1234567890.onion
+        http://another1234567890.onion
+        http://third12345678901234.onion
+
+    successful_search_csv:
+      summary: Successful search with results in CSV format
+      value: |
+        url,title,description,provider,rank
+        http://example1234567890.onion,Bitcoin Wallet Service,Secure bitcoin wallet for dark web users,ahmia,1
+        http://another1234567890.onion,Crypto Exchange,Anonymous cryptocurrency exchange,ahmia,2
+
+    empty_results:
+      summary: Search with no results found
+      value:
+        status: success
+        data:
+          query:
+            query: "nonexistent search term"
+            limit: 20
+            provider: auto
+            format: json
+            timeout: 30
+          results: []
+          total_found: 0
+          provider_used: "ahmia"
+          search_time: 1.8
+          errors: []
+
+    search_error:
+      summary: Search provider error
+      value:
+        status: error
+        data: null
+        errors:
+          - "Search provider ahmia is currently unavailable"
+          - "Fallback provider duckduckgo also failed"
+
+    validation_error:
+      summary: Invalid query parameters
+      value:
+        status: error
+        data: null
+        errors:
+          - "Query parameter is required and cannot be empty"
+          - "Limit must be between 1 and 100"
+
+    timeout_error:
+      summary: Search timeout exceeded
+      value:
+        status: error
+        data: null
+        errors:
+          - "Search timeout exceeded after 30 seconds"
+          - "Try reducing query complexity or increasing timeout"

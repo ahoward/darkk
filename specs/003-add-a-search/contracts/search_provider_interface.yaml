@@ -1,0 +1,367 @@
+openapi: 3.0.3
+info:
+  title: Search Provider Interface Contract
+  description: Abstract interface for onion URL search providers
+  version: 003.0.1
+
+paths:
+  /provider/search:
+    post:
+      summary: Execute search query against provider
+      description: Send search query to provider and return structured results
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - query
+                - limit
+              properties:
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Search terms
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                  description: Maximum results to return
+                timeout:
+                  type: integer
+                  minimum: 1
+                  maximum: 120
+                  default: 30
+                  description: Request timeout in seconds
+      responses:
+        '200':
+          description: Search completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RawSearchResult'
+                      total_found:
+                        type: integer
+                        minimum: 0
+                      response_time:
+                        type: number
+                        minimum: 0
+                      provider_metadata:
+                        type: object
+                        additionalProperties: true
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimitError'
+        '500':
+          description: Provider internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderError'
+        '503':
+          description: Provider service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderError'
+
+  /provider/health:
+    get:
+      summary: Check provider availability and health
+      description: Test if provider is responsive and ready to handle requests
+      responses:
+        '200':
+          description: Provider is healthy and available
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy]
+                  data:
+                    type: object
+                    properties:
+                      provider_name:
+                        type: string
+                      endpoint:
+                        type: string
+                      rate_limit:
+                        type: integer
+                      response_time:
+                        type: number
+                      last_checked:
+                        type: string
+                        format: date-time
+        '503':
+          description: Provider is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderError'
+
+  /provider/config:
+    get:
+      summary: Get provider configuration and capabilities
+      description: Return provider-specific configuration and feature support
+      responses:
+        '200':
+          description: Provider configuration retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [success]
+                  data:
+                    $ref: '#/components/schemas/ProviderConfig'
+
+components:
+  schemas:
+    RawSearchResult:
+      type: object
+      required:
+        - url
+      properties:
+        url:
+          type: string
+          description: Found URL (may not be onion, requires filtering)
+        title:
+          type: string
+          description: Page title if available
+        description:
+          type: string
+          description: Page description or snippet if available
+        rank:
+          type: integer
+          minimum: 1
+          description: Position in provider's results
+        metadata:
+          type: object
+          additionalProperties: true
+          description: Provider-specific metadata
+
+    ProviderConfig:
+      type: object
+      required:
+        - name
+        - endpoint
+        - rate_limit
+        - timeout
+        - supports_onion_filtering
+      properties:
+        name:
+          type: string
+          enum: [ahmia, duckduckgo]
+          description: Provider identifier
+        endpoint:
+          type: string
+          format: uri
+          description: API endpoint URL
+        rate_limit:
+          type: integer
+          minimum: 1
+          description: Requests per minute allowed
+        timeout:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Default request timeout in seconds
+        supports_onion_filtering:
+          type: boolean
+          description: Whether provider can filter to onion results only
+        supports_metadata:
+          type: boolean
+          description: Whether provider returns title and description
+        requires_tor:
+          type: boolean
+          description: Whether provider requires Tor access
+        active:
+          type: boolean
+          description: Whether provider is currently enabled
+
+    RateLimitError:
+      type: object
+      required:
+        - status
+        - errors
+      properties:
+        status:
+          type: string
+          enum: [rate_limited]
+        data:
+          type: object
+          properties:
+            retry_after:
+              type: integer
+              description: Seconds to wait before retrying
+            requests_remaining:
+              type: integer
+              minimum: 0
+              description: Requests remaining in current period
+        errors:
+          type: array
+          items:
+            type: string
+          description: Rate limit error messages
+
+    ProviderError:
+      type: object
+      required:
+        - status
+        - errors
+      properties:
+        status:
+          type: string
+          enum: [error, unavailable]
+        data:
+          type: object
+          nullable: true
+          properties:
+            provider_name:
+              type: string
+            error_code:
+              type: string
+            retry_recommended:
+              type: boolean
+        errors:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          description: Provider error messages
+
+  examples:
+    ahmia_search_success:
+      summary: Successful Ahmia.fi search response
+      value:
+        status: success
+        data:
+          results:
+            - url: "http://example1234567890.onion"
+              title: "Bitcoin Wallet Service"
+              description: "Secure bitcoin wallet for dark web users"
+              rank: 1
+              metadata:
+                provider_specific_id: "ahmia_123456"
+            - url: "http://another1234567890.onion"
+              title: "Crypto Exchange"
+              description: "Anonymous cryptocurrency exchange"
+              rank: 2
+              metadata:
+                provider_specific_id: "ahmia_123457"
+          total_found: 15
+          response_time: 1.2
+          provider_metadata:
+            search_engine_version: "2.1.0"
+            index_last_updated: "2025-09-24T10:00:00Z"
+        errors: []
+
+    duckduckgo_search_success:
+      summary: Successful DuckDuckGo search response (mixed results)
+      value:
+        status: success
+        data:
+          results:
+            - url: "https://example.com/bitcoin"
+              title: "Bitcoin Information"
+              description: "General bitcoin information"
+              rank: 1
+            - url: "http://example1234567890.onion"
+              title: "Bitcoin Wallet Service"
+              description: "Secure bitcoin wallet for dark web users"
+              rank: 2
+            - url: "https://another-site.com"
+              title: "Another Site"
+              description: "Not an onion site"
+              rank: 3
+          total_found: 50
+          response_time: 0.8
+          provider_metadata:
+            instant_answer: false
+        errors: []
+
+    provider_health_check:
+      summary: Healthy provider status
+      value:
+        status: healthy
+        data:
+          provider_name: "ahmia"
+          endpoint: "https://ahmia.fi/search/"
+          rate_limit: 60
+          response_time: 0.3
+          last_checked: "2025-09-24T12:00:00Z"
+
+    provider_config_ahmia:
+      summary: Ahmia provider configuration
+      value:
+        status: success
+        data:
+          name: "ahmia"
+          endpoint: "https://ahmia.fi/search/"
+          rate_limit: 60
+          timeout: 30
+          supports_onion_filtering: true
+          supports_metadata: true
+          requires_tor: false
+          active: true
+
+    provider_config_duckduckgo:
+      summary: DuckDuckGo provider configuration
+      value:
+        status: success
+        data:
+          name: "duckduckgo"
+          endpoint: "https://duckduckgo.com/"
+          rate_limit: 100
+          timeout: 30
+          supports_onion_filtering: false
+          supports_metadata: true
+          requires_tor: false
+          active: true
+
+    rate_limit_error:
+      summary: Rate limit exceeded error
+      value:
+        status: rate_limited
+        data:
+          retry_after: 60
+          requests_remaining: 0
+        errors:
+          - "Rate limit of 60 requests per minute exceeded"
+          - "Please wait 60 seconds before making another request"
+
+    provider_unavailable:
+      summary: Provider service unavailable
+      value:
+        status: unavailable
+        data:
+          provider_name: "ahmia"
+          error_code: "CONNECTION_TIMEOUT"
+          retry_recommended: true
+        errors:
+          - "Provider ahmia is currently unavailable"
+          - "Connection timeout after 30 seconds"

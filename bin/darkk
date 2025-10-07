@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+
+require_relative '../lib/darkk'
+
+begin
+  cli = Darkk::CLI.new(ARGV)
+  cli.run
+rescue Interrupt
+  puts "\nInterrupted by user"
+  exit 1
+rescue => e
+  puts "Error: #{e.message}"
+  exit 1
+end

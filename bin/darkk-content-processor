@@ -1,0 +1,364 @@
+#!/usr/bin/env ruby
+
+require 'bundler/setup'
+require 'json'
+require 'optparse'
+require_relative '../lib/darkk/content_processor'
+
+class ContentProcessorCLI
+  def initialize
+    @options = {
+      encoding: 'identity',
+      checksum_algorithm: :sha256,
+      chunk_size: Darkk::ContentProcessor::DEFAULT_CHUNK_SIZE,
+      parallel_workers: nil,
+      output_format: 'human',
+      progress: false
+    }
+    @command = nil
+  end
+
+  def run(args = ARGV)
+    parse_options(args)
+
+    case @command
+    when 'process'
+      process_stream
+    when 'parallel'
+      process_parallel
+    when 'checksum'
+      calculate_checksum
+    when 'verify'
+      verify_checksum
+    else
+      show_help
+      exit 1
+    end
+  rescue => e
+    output_error(e)
+    exit 1
+  end
+
+  private
+
+  def parse_options(args)
+    parser = OptionParser.new do |opts|
+      opts.banner = "Usage: darkk-content-processor COMMAND [options]"
+      opts.separator ""
+      opts.separator "Commands:"
+      opts.separator "  process     Process a single stream"
+      opts.separator "  parallel    Process multiple streams in parallel"
+      opts.separator "  checksum    Calculate checksum for a file"
+      opts.separator "  verify      Verify checksum for a file"
+      opts.separator ""
+      opts.separator "Options:"
+
+      opts.on('-i', '--input PATH', 'Input file path (required for process commands)') do |path|
+        @options[:input] = path
+      end
+
+      opts.on('-o', '--output PATH', 'Output file path (required for process commands)') do |path|
+        @options[:output] = path
+      end
+
+      opts.on('-e', '--encoding ENCODING', 'Content encoding (identity, gzip, deflate)',
+              'Default: identity') do |encoding|
+        @options[:encoding] = encoding
+      end
+
+      opts.on('-a', '--algorithm ALGORITHM', 'Checksum algorithm (md5, sha1, sha256, sha512)',
+              'Default: sha256') do |algorithm|
+        @options[:checksum_algorithm] = algorithm.to_sym
+      end
+
+      opts.on('-c', '--chunk-size SIZE', Integer, 'Chunk size in bytes',
+              "Default: #{Darkk::ContentProcessor::DEFAULT_CHUNK_SIZE}") do |size|
+        @options[:chunk_size] = size
+      end
+
+      opts.on('-w', '--workers COUNT', Integer, 'Number of parallel workers (auto-detect if not specified)') do |count|
+        @options[:parallel_workers] = count
+      end
+
+      opts.on('-f', '--format FORMAT', 'Output format (json, human)', 'Default: human') do |format|
+        @options[:output_format] = format
+      end
+
+      opts.on('-p', '--progress', 'Show progress updates during processing') do
+        @options[:progress] = true
+      end
+
+      opts.on('--config PATH', 'Configuration file for parallel processing') do |path|
+        @options[:config_file] = path
+      end
+
+      opts.on('--expected-checksum CHECKSUM', 'Expected checksum for verification') do |checksum|
+        @options[:expected_checksum] = checksum
+      end
+
+      opts.on('-h', '--help', 'Show this help message') do
+        puts opts
+        exit 0
+      end
+    end
+
+    remaining_args = parser.parse(args)
+    @command = remaining_args.first
+
+    unless @command
+      show_help
+      exit 1
+    end
+  end
+
+  def process_stream
+    validate_required_options([:input, :output])
+
+    progress_callback = @options[:progress] ? method(:progress_handler) : nil
+
+    processor = Darkk::ContentProcessor.new(
+      chunk_size: @options[:chunk_size],
+      parallel_workers: @options[:parallel_workers]
+    )
+
+    result = processor.process_stream(
+      input: @options[:input],
+      output: @options[:output],
+      encoding: @options[:encoding],
+      progress_callback: progress_callback,
+      checksum_algorithm: @options[:checksum_algorithm]
+    )
+
+    output_result(result)
+  end
+
+  def process_parallel
+    config_data = if @options[:config_file]
+      load_config_file(@options[:config_file])
+    else
+      read_config_from_stdin
+    end
+
+    progress_callback = @options[:progress] ? method(:parallel_progress_handler) : nil
+
+    processor = Darkk::ContentProcessor.new(
+      chunk_size: @options[:chunk_size],
+      parallel_workers: @options[:parallel_workers]
+    )
+
+    result = processor.process_parallel(config_data, progress_callback: progress_callback)
+
+    output_result(result)
+  end
+
+  def calculate_checksum
+    validate_required_options([:input])
+
+    checksum = Darkk::ContentProcessor.calculate_checksum(
+      @options[:input],
+      algorithm: @options[:checksum_algorithm]
+    )
+
+    result = {
+      status: 'completed',
+      file: @options[:input],
+      algorithm: @options[:checksum_algorithm],
+      checksum: checksum
+    }
+
+    output_result(result)
+  end
+
+  def verify_checksum
+    validate_required_options([:input, :expected_checksum])
+
+    is_valid = Darkk::ContentProcessor.verify_checksum(
+      @options[:input],
+      @options[:expected_checksum],
+      algorithm: @options[:checksum_algorithm]
+    )
+
+    result = {
+      status: 'completed',
+      file: @options[:input],
+      algorithm: @options[:checksum_algorithm],
+      expected_checksum: @options[:expected_checksum],
+      valid: is_valid
+    }
+
+    output_result(result)
+  end
+
+  def validate_required_options(required)
+    missing = required.select { |opt| @options[opt].nil? }
+
+    unless missing.empty?
+      raise ArgumentError, "Missing required options: #{missing.join(', ')}"
+    end
+  end
+
+  def load_config_file(path)
+    unless File.exist?(path)
+      raise ArgumentError, "Config file not found: #{path}"
+    end
+
+    content = File.read(path)
+    JSON.parse(content, symbolize_names: true)
+  rescue JSON::ParserError => e
+    raise ArgumentError, "Invalid JSON in config file: #{e.message}"
+  end
+
+  def read_config_from_stdin
+    input = $stdin.read
+    return [] if input.strip.empty?
+
+    JSON.parse(input, symbolize_names: true)
+  rescue JSON::ParserError => e
+    raise ArgumentError, "Invalid JSON from stdin: #{e.message}"
+  end
+
+  def progress_handler(progress)
+    return unless @options[:progress]
+
+    if @options[:output_format] == 'json'
+      log_json({
+        type: 'progress',
+        bytes_processed: progress[:bytes_processed],
+        chunks_processed: progress[:chunks_processed],
+        timestamp: Time.now.iso8601
+      })
+    else
+      $stderr.printf "\rProcessed: %d bytes (%d chunks)",
+                     progress[:bytes_processed],
+                     progress[:chunks_processed]
+    end
+  end
+
+  def parallel_progress_handler(progress)
+    return unless @options[:progress]
+
+    if @options[:output_format] == 'json'
+      log_json({
+        type: 'parallel_progress',
+        stream_index: progress[:stream_index],
+        total_streams: progress[:total_streams],
+        completed_streams: progress[:completed_streams],
+        timestamp: Time.now.iso8601
+      })
+    else
+      $stderr.printf "\rStreams: %d/%d completed",
+                     progress[:completed_streams],
+                     progress[:total_streams]
+    end
+  end
+
+  def output_result(result)
+    if @options[:output_format] == 'json'
+      puts JSON.pretty_generate(result)
+    else
+      output_human_readable(result)
+    end
+  end
+
+  def output_human_readable(result)
+    case result[:status] || result['status']
+    when :completed, 'completed'
+      if result[:checksum]
+        puts "✓ Processing completed successfully"
+        puts "  Bytes processed: #{result[:bytes_processed] || 'N/A'}"
+        puts "  Checksum (#{result[:checksum_algorithm] || result['algorithm'] || @options[:checksum_algorithm]}): #{result[:checksum] || result['checksum']}"
+      elsif result[:valid] != nil
+        puts result[:valid] ? "✓ Checksum verification passed" : "✗ Checksum verification failed"
+        puts "  File: #{result[:file] || result['file']}"
+        puts "  Expected: #{result[:expected_checksum] || result['expected_checksum']}"
+      elsif result[:total_streams]
+        puts "✓ Parallel processing completed"
+        puts "  Total streams: #{result[:total_streams]}"
+        puts "  Successful: #{result[:successful_streams]}"
+        puts "  Failed: #{result[:failed_streams]}"
+      else
+        puts "✓ Operation completed successfully"
+      end
+    when :error, 'error'
+      puts "✗ Processing failed"
+      if result[:errors]
+        result[:errors].each do |error|
+          puts "  Error: #{error[:message] || error['message']}"
+        end
+      end
+    else
+      puts "Unknown status: #{result[:status] || result['status']}"
+    end
+  end
+
+  def output_error(error)
+    if @options[:output_format] == 'json'
+      log_json({
+        type: 'error',
+        message: error.message,
+        class: error.class.name,
+        timestamp: Time.now.iso8601
+      })
+    else
+      $stderr.puts "Error: #{error.message}"
+    end
+  end
+
+  def log_json(data)
+    $stderr.puts JSON.generate(data)
+  end
+
+  def show_help
+    puts <<~HELP
+      darkk-content-processor - Streaming content processor with checksum verification
+
+      USAGE:
+        darkk-content-processor process -i input.txt -o output.txt [options]
+        darkk-content-processor parallel --config config.json [options]
+        darkk-content-processor checksum -i file.txt [options]
+        darkk-content-processor verify -i file.txt --expected-checksum HASH [options]
+
+      EXAMPLES:
+        # Process a single file
+        darkk-content-processor process -i large_file.dat -o processed.dat --progress
+
+        # Process with gzip encoding
+        darkk-content-processor process -i data.txt -o data.gz -e gzip
+
+        # Calculate SHA256 checksum
+        darkk-content-processor checksum -i file.txt -a sha256
+
+        # Verify file integrity
+        darkk-content-processor verify -i file.txt --expected-checksum abc123... -a sha256
+
+        # Parallel processing from config file
+        darkk-content-processor parallel --config streams.json --progress
+
+        # Parallel processing from stdin (JSONL format)
+        echo '[{"input":"file1.txt","output":"out1.txt"}]' | darkk-content-processor parallel
+
+      CONFIG FILE FORMAT (JSON):
+        [
+          {
+            "input": "path/to/input1.txt",
+            "output": "path/to/output1.txt",
+            "encoding": "identity",
+            "checksum_algorithm": "sha256"
+          },
+          {
+            "input": "path/to/input2.txt",
+            "output": "path/to/output2.txt",
+            "encoding": "gzip"
+          }
+        ]
+
+      For more information, use --help with any command.
+    HELP
+  end
+end
+
+# Run CLI if this file is executed directly
+if __FILE__ == $0
+  cli = ContentProcessorCLI.new
+  cli.run(ARGV)
+end

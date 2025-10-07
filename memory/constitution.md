@@ -1,50 +1,56 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# spec constitution for the darkk system
 
-## Core Principles
+## core principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### i. library-first
+every feature starts as a standalone library; libraries must be self-contained, independently testable, documented; clear purpose required - no organizational-only libraries
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### ii. cli interface
+every library exposes functionality via cli; text in/out protocol: stdin/args → stdout, errors → stderr; support json + human-readable formats
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### iii. test-first (NON-NEGOTIABLE)
+tdd mandatory: tests written → user approved → tests fail → then implement; red-green-refactor cycle strictly enforced
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### iv. integration testing
+focus areas requiring integration tests: new library contract tests, contract changes, inter-service communication, shared schemas
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### v. observability
+text i/o ensures debuggability; structured logging required
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## additional constraints
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- use ruby whenever possible, vanilla javascript otherwise
+- prefer returning objects, {status:..., data:..., errors:...} instead of
+  primatives
+- instance methods should be implimented as stateless class/module level
+  methods where possible to support simple testing w/o need to build an object
+- a repl (./script/console) shoule exist to boot into the system
+- system functionality should be 'simple' to test in the repl, or via cli
+- prefer POD (plain ol data) to rich objects
+- prefer assigning variables instead of chaining method calls
+- use jsonl for all streams, including stdin/stdout/stderr, and logs
+- all cli programs should log on stderr and produce meaningful input on stdout
+- cli programs should use jsonl
+- use the parallel gem to maximize the processing speed in all clis,
+  auto-tuning the number of processing and threads automatically
+- assume the ruby turso bindings for all db state management
+- assume the ruby aws-sdk and s3 for all blob state management
+- organize high level interfaces such as lib/s3.rb for logical subsystems
+- next systems on a top-level object to assist repl and api deisgn.  eg.  `repl_prompt ~> darkk.namespace.subnamespace.method(...)`
+- use minimal dependencies
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
 
-## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+technology stack requirements, compliance standards, deployment policies
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+## development workflow
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+... # TODO
+
+## governance
+
+constitution supersedes all other practices; amendments require documentation, approval, migration plan
+
+all prs/reviews must verify compliance; complexity must be justified; use guidance file for runtime development guidance
+
+**version**: 2.1.1 | **ratified**: 2025-06-13 | **last amended**: 2025-07-16
